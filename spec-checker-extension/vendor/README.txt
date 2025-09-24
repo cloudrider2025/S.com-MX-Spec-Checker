@@ -1,0 +1,1 @@
+If you want offline OCR, download tesseract.min.js into this folder and name it tesseract.min.js

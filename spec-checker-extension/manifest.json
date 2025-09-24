@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Spec Checker - Number & Unit Spacing (With Options & OCR)",
+  "version": "2.0",
+  "description": "숫자와 단위 사이 띄어쓰기 규칙을 검사하고 하이라이트하며, 옵션 페이지와 OCR(이미지 텍스트 인식)을 포함합니다.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Spec Checker"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_page": "options.html"
+}

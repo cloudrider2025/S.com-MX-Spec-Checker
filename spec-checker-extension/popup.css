@@ -1,0 +1,6 @@
+body{font-family:Arial,sans-serif;width:360px;padding:12px}
+.container h3{margin:0 0 8px}
+.controls{display:flex;gap:8px;align-items:center}
+#result{margin-top:10px;max-height:360px;overflow:auto}
+button{padding:6px 8px}
+a{margin-left:auto;font-size:13px}
