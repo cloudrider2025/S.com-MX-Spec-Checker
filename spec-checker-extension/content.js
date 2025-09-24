@@ -118,10 +118,10 @@
 
     // spacing 검사
     if(rule.space === 'required' && (!spacePart || spacePart.length===0)){
-      reasons.push(`‘${canonical}’ 단위는 숫자와 띄어써야 합니다.`);
+      reasons.push(`‘${canonical}’ 숫자와 단위는 띄어쓰기를 기본으로 함.`);
     }
     if(rule.space === 'forbidden' && (spacePart && spacePart.length>0)){
-      reasons.push(`‘${canonical}’ 단위는 숫자와 붙여써야 합니다.`);
+      reasons.push(`‘${canonical}’ 띄어쓰기 예외 항목 임(도/분/초, 인치 등 미터법 아닌 단위, 영문 축약어)`);
     }
 
     // case 검사 (caseMismatch인 경우)
@@ -285,7 +285,7 @@
               const reasons = [];
               // space exists here -> if forbidden -> violation
               if(rule.space === 'forbidden'){
-                reasons.push(`‘${canonical}’ 단위는 숫자와 붙여써야 합니다.`);
+                reasons.push(`‘${canonical}’ 숫자와 단위는 띄어쓰기를 기본으로 함.`);
               }
               // case mismatch check
               if(info.matchType === 'caseMismatch'){
