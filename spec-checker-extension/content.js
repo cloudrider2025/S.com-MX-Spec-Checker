@@ -39,21 +39,14 @@
     const map = Object.create(null);
     const conflicts = [];
 
-    // 먼저 requireSpace 추가
     requireList.forEach(u=>{
       if(!u) return;
-      if(map[u]){
-        // 이미 같은 키가 들어있다면 무시(중복)
-      } else {
-        map[u] = {unit: u, space: 'required'};
-      }
+      if(!map[u]) map[u] = {unit: u, space: 'required'};
     });
 
-    // noSpaceList 추가. 같은 키 충돌 시 우선순위: no-space(붙여쓰기) 우선
     noSpaceList.forEach(u=>{
       if(!u) return;
       if(map[u] && map[u].space === 'required'){
-        // 충돌: 같은 정확한 문자열이 두 군데에 있음 -> 붙여쓰기 우선으로 덮어씀
         map[u].space = 'forbidden';
         conflicts.push(u);
       } else {
@@ -66,15 +59,13 @@
 
   let {map:UNIT_MAP, conflicts:INIT_CONFLICTS} = buildRuleMap(INITIAL_REQUIRE_SPACE, INITIAL_NO_SPACE);
   if(INIT_CONFLICTS && INIT_CONFLICTS.length>0){
-    console.warn('SpecChecker: unit rule conflicts resolved (kept no-space / removed require-space):', INIT_CONFLICTS);
+    console.warn('SpecChecker: unit rule conflicts resolved (kept no-space):', INIT_CONFLICTS);
   }
 
   /* ---------- 단위 룰 검색 보조 ---------- */
   function findRuleForUnitText(unitText){
-    // 1) 정확 일치 (case-sensitive)
     if(UNIT_MAP[unitText]) return {rule: UNIT_MAP[unitText], matchType: 'exact', key: unitText};
 
-    // 2) 대/소문자만 다른 경우 (case-insensitive)
     const lower = unitText.toLowerCase();
     for(const k in UNIT_MAP){
       if(k.toLowerCase() === lower){
@@ -82,9 +73,6 @@
       }
     }
 
-    // 3) 특수 케이스: RULE 키가 문자+숫자 형태(IP68 등)인 경우,
-    //    텍스트가 'IP 68'처럼 "문자 + 공백 + 숫자"로 되어있을 수 있으므로 검사
-    //    (여기서는 keys 중 문자+숫자 조합인 것들과 비교)
     const m = unitText.match(/^([A-Za-z]+)\s*([0-9]+)$/);
     if(m){
       const letters = m[1], digits = m[2];
@@ -93,47 +81,36 @@
         if(mk){
           const kLetters = mk[1], kDigits = mk[2];
           if(kLetters.toLowerCase() === letters.toLowerCase() && kDigits === digits){
-            // 동일한 키(다만 케이스 차이 있을 수 있음)
             if(k === (letters+digits)) return {rule: UNIT_MAP[k], matchType: 'exact', key: k};
             if(k.toLowerCase() === (letters+digits).toLowerCase()) return {rule: UNIT_MAP[k], matchType: 'caseMismatch', key: k};
           }
         }
       }
     }
-
-    // 4) 못 찾음
     return {rule: null, matchType: 'none', key: null};
   }
 
   /* ---------- 판별 로직: spacing + case 검사, 이유와 권장 표기 생성 ---------- */
   function analyzeUnit(numPart, spacePart, unitText){
-    // numPart: 숫자 문자열, spacePart: matched space char (' ' or ''), unitText: 단위 텍스트(원문, 케이스 보존)
     const info = findRuleForUnitText(unitText);
     if(!info.rule) return {violation:false};
 
     const rule = info.rule;
-    const canonical = rule.unit;          // 권장 표기(케이스 포함)
+    const canonical = rule.unit;
     const reasons = [];
-    const suggestions = [];
 
-    // spacing 검사
     if(rule.space === 'required' && (!spacePart || spacePart.length===0)){
-      reasons.push(`‘${canonical}’ 숫자와 단위는 띄어쓰기를 기본으로 함.`);
+      reasons.push(`‘${canonical}’ 단위는 숫자와 띄어써야 합니다.`);
     }
     if(rule.space === 'forbidden' && (spacePart && spacePart.length>0)){
-      reasons.push(`‘${canonical}’ 띄어쓰기 예외 항목 임(도/분/초, 인치 등 미터법 아닌 단위, 영문 축약어)`);
+      reasons.push(`‘${canonical}’ 단위는 숫자와 붙여써야 합니다.`);
     }
-
-    // case 검사 (caseMismatch인 경우)
     if(info.matchType === 'caseMismatch'){
       reasons.push(`단위 표기는 권장 대소문자 '${canonical}' 입니다.`);
     }
 
-    // 제안 생성: 숫자 + (띄어쓰기 필요하면 ' ' 아니면 '') + 권장단위(=canonical)
-    // 단, 원문 unitText가 'IP 68' 처럼 나눠져있을 때 canonical은 'IP68'이므로 올바르게 합침
     const needsSpace = (rule.space === 'required');
     const suggestion = numPart + (needsSpace ? ' ' : '') + canonical;
-    suggestions.push(suggestion);
 
     return {violation: reasons.length>0, reasons, suggestion};
   }
@@ -153,200 +130,4 @@
   `;
   document.head && document.head.appendChild(css);
 
-  /* ---------- 툴팁 UI ---------- */
-  let tipEl = null;
-  function showTooltip(targetEl, reasons, suggestion){
-    hideTooltip();
-    tipEl = document.createElement('div');
-    tipEl.className = 'spec-checker-tooltip';
-    let html = `<div><strong>문제 원인</strong></div>`;
-    reasons.forEach(r=>{ html += `<div class="spec-checker-reason">- ${escapeHtml(r)}</div>`; });
-    html += `<div><strong>권장 표기</strong></div><code>${escapeHtml(suggestion)}</code>`;
-    html += `<div style="text-align:right"><button class="spec-checker-btn" id="spec-checker-apply">이 표기로 교정</button></div>`;
-    tipEl.innerHTML = html;
-    document.body.appendChild(tipEl);
-
-    const rect = targetEl.getBoundingClientRect();
-    const top = rect.bottom + 8;
-    const left = Math.min(window.innerWidth - 380, rect.left);
-    tipEl.style.top = top + 'px';
-    tipEl.style.left = left + 'px';
-
-    document.getElementById('spec-checker-apply').addEventListener('click', ()=>{
-      applyInlineFix(targetEl, suggestion);
-      hideTooltip();
-    });
-  }
-  function hideTooltip(){
-    if(tipEl){ tipEl.remove(); tipEl = null; }
-  }
-
-  function applyInlineFix(el, suggestion){
-    // el은 highlight된 엘리먼트(스팬) 또는 mark 등
-    const txt = document.createTextNode(suggestion);
-    el.parentNode.replaceChild(txt, el);
-  }
-
-  /* ---------- 텍스트 노드 순회 및 검사 ---------- */
-  function walk(node, callback){
-    let child = node.firstChild;
-    while(child){
-      const next = child.nextSibling;
-      if(child.nodeType === 3){
-        callback(child);
-      } else if(child.nodeType === 1 && !['SCRIPT','STYLE','TEXTAREA','INPUT'].includes(child.tagName)){
-        walk(child, callback);
-      }
-      child = next;
-    }
-  }
-
-  function run(highlightOnly){
-    highlightOnly = !!highlightOnly;
-    const violations = [];
-
-    // 1) 숫자+단위 패턴 검사 (주된 케이스)
-    walk(document.body, textNode=>{
-      const text = textNode.nodeValue;
-      if(!text) return;
-      numberUnitRegex.lastIndex = 0;
-      let match, lastIndex = 0;
-      let frag = null;
-      let replaced = false;
-
-      while((match = numberUnitRegex.exec(text)) !== null){
-        const [full, num, space, unit] = match;
-        const start = match.index;
-        const end = numberUnitRegex.lastIndex;
-
-        if(!frag) frag = document.createDocumentFragment();
-        if(start > lastIndex) frag.appendChild(document.createTextNode(text.slice(lastIndex, start)));
-
-        const analysis = analyzeUnit(num, space, unit);
-        if(analysis.violation){
-          const span = document.createElement('span');
-          span.className = 'spec-checker-violation';
-          span.textContent = full;
-          span.setAttribute('data-original', full);
-          span.setAttribute('data-suggestion', analysis.suggestion);
-          span.addEventListener('mouseenter', (e)=> showTooltip(e.currentTarget, analysis.reasons, analysis.suggestion));
-          span.addEventListener('mouseleave', hideTooltip);
-
-          frag.appendChild(span);
-          violations.push({text: full, suggestion: analysis.suggestion, reasons: analysis.reasons});
-        } else {
-          frag.appendChild(document.createTextNode(full));
-        }
-
-        lastIndex = end;
-        replaced = true;
-      }
-
-      if(replaced){
-        if(lastIndex < text.length) frag.appendChild(document.createTextNode(text.slice(lastIndex)));
-        textNode.parentNode.replaceChild(frag, textNode);
-      }
-    });
-
-    // 2) 문자+공백+숫자 형태로 된 특수 케이스 (예: "IP 68" -> 권장 "IP68")
-    //    RULE 키 중 문자+숫자(composite)로 정의된 것들만 검사
-    const compositeKeys = [];
-    for(const k in UNIT_MAP){
-      if(/^[A-Za-z]+[0-9]+$/.test(k)) compositeKeys.push(k);
-    }
-    if(compositeKeys.length > 0){
-      // build regexes for each composite key: letters + space(s) + digits
-      compositeKeys.forEach(k=>{
-        const m = k.match(/^([A-Za-z]+)([0-9]+)$/);
-        if(!m) return;
-        const letters = m[1], digits = m[2];
-        const re = new RegExp('\\b(' + escapeForRegex(letters) + ')(\\s+)(' + escapeForRegex(digits) + ')\\b', 'gi');
-
-        walk(document.body, textNode=>{
-          const text = textNode.nodeValue;
-          if(!text) return;
-          let match, lastIndex = 0;
-          let frag = null;
-          let replaced = false;
-          re.lastIndex = 0;
-          while((match = re.exec(text)) !== null){
-            const [full, partLetters, spaceStr, partDigits] = match;
-            const start = match.index;
-            const end = re.lastIndex;
-            if(!frag) frag = document.createDocumentFragment();
-            if(start > lastIndex) frag.appendChild(document.createTextNode(text.slice(lastIndex, start)));
-
-            // find rule using combined form
-            const combined = partLetters + partDigits; // e.g., 'IP68'
-            const info = findRuleForUnitText(combined);
-            if(info && info.rule){
-              const rule = info.rule;
-              const canonical = rule.unit;
-              const reasons = [];
-              // space exists here -> if forbidden -> violation
-              if(rule.space === 'forbidden'){
-                reasons.push(`‘${canonical}’ 숫자와 단위는 띄어쓰기를 기본으로 함.`);
-              }
-              // case mismatch check
-              if(info.matchType === 'caseMismatch'){
-                reasons.push(`단위 표기는 권장 대소문자 '${canonical}' 입니다.`);
-              }
-              if(reasons.length > 0){
-                // create span showing the original (e.g., 'IP 68')
-                const span = document.createElement('span');
-                span.className = 'spec-checker-violation';
-                span.textContent = full;
-                span.setAttribute('data-original', full);
-                const suggested = canonical; // e.g., 'IP68'
-                span.setAttribute('data-suggestion', suggested);
-                span.addEventListener('mouseenter', (e)=> showTooltip(e.currentTarget, reasons, suggested));
-                span.addEventListener('mouseleave', hideTooltip);
-                frag.appendChild(span);
-                violations.push({text: full, suggestion: suggested, reasons});
-              } else {
-                frag.appendChild(document.createTextNode(full));
-              }
-            } else {
-              frag.appendChild(document.createTextNode(full));
-            }
-
-            lastIndex = end;
-            replaced = true;
-          }
-          if(replaced){
-            if(lastIndex < text.length) frag.appendChild(document.createTextNode(text.slice(lastIndex)));
-            textNode.parentNode.replaceChild(frag, textNode);
-          }
-        });
-      });
-    }
-
-    window.__specCheckerViolations = violations;
-    return violations;
-  }
-
-  /* ---------- 자동 수정 (autofix) ---------- */
-  function autofix(){
-    const els = document.querySelectorAll('.spec-checker-violation');
-    els.forEach(el=>{
-      const suggestion = el.getAttribute('data-suggestion') || el.textContent;
-      el.parentNode.replaceChild(document.createTextNode(suggestion), el);
-    });
-    window.__specCheckerViolations = [];
-  }
-
-  /* ---------- 외부 접근 지점 ---------- */
-  window.__specChecker = { run: ()=>run(true), autofix };
-
-  /* ---------- DOM 변화 감시 (동적 페이지 대응) ---------- */
-  let moTimer = null;
-  const observer = new MutationObserver(()=>{
-    if(moTimer) clearTimeout(moTimer);
-    moTimer = setTimeout(()=>{ run(true); }, 300);
-  });
-  observer.observe(document.body, {childList:true, subtree:true, characterData:true});
-
-  // 최초 실행
-  run(true);
-
-})();
+  /
